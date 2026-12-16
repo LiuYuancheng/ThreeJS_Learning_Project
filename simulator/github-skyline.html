@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Skyline — 3D GitHub Contribution Harbor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #060a12;
+    --bg-deep: #03050a;
+    --panel: #0d1420cc;
+    --panel-solid: #0d1420;
+    --border: #1b2a3dcc;
+    --text: #dfe7f2;
+    --muted: #6b7a8f;
+    --muted-dim: #445263;
+    --teal: #1c6e73;
+    --teal-bright: #2fa39c;
+    --amber: #e8a33d;
+    --amber-bright: #ffd27a;
+    --danger: #e0654f;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%; overflow:hidden; background:var(--bg); font-family:'Inter',sans-serif; color:var(--text);}
+  #app{position:relative; width:100vw; height:100vh; display:flex; flex-direction:column;}
+
+  /* ---------- Header / Console ---------- */
+  #topbar{
+    display:flex; align-items:center; gap:18px;
+    padding:14px 20px; flex-wrap:wrap;
+    background:linear-gradient(180deg, #0b1119 0%, #0a0f17 100%);
+    border-bottom:1px solid var(--border);
+    z-index:20; position:relative;
+  }
+  .brand{display:flex; flex-direction:column; gap:1px; margin-right:8px; user-select:none;}
+  .brand .eyebrow{font-family:'Space Mono',monospace; font-size:10px; letter-spacing:0.18em; color:var(--teal-bright); text-transform:uppercase;}
+  .brand .title{font-family:'Space Mono',monospace; font-size:16px; font-weight:700; letter-spacing:0.04em; color:var(--text);}
+
+  .controls{display:flex; align-items:center; gap:10px; flex-wrap:wrap; flex:1;}
+  .field{display:flex; flex-direction:column; gap:4px;}
+  .field label{font-family:'Space Mono',monospace; font-size:9px; letter-spacing:0.12em; color:var(--muted); text-transform:uppercase;}
+  .field input, .field select{
+    background:#0a1119; border:1px solid var(--border); color:var(--text);
+    padding:8px 10px; border-radius:6px; font-family:'Space Mono',monospace; font-size:13px;
+    outline:none; min-width:140px; transition:border-color .15s ease;
+  }
+  .field input:focus, .field select:focus{border-color:var(--teal-bright);}
+  #renderBtn{
+    align-self:flex-end;
+    background:var(--amber); color:#1a1206; border:none; cursor:pointer;
+    font-family:'Space Mono',monospace; font-weight:700; font-size:12px; letter-spacing:0.08em;
+    padding:10px 18px; border-radius:6px; text-transform:uppercase;
+    transition:transform .12s ease, background .15s ease;
+  }
+  #renderBtn:hover{background:var(--amber-bright); transform:translateY(-1px);}
+  #renderBtn:active{transform:translateY(0);}
+  #renderBtn:disabled{opacity:0.45; cursor:default; transform:none;}
+
+  .chips{display:flex; gap:6px; align-self:flex-end; flex-wrap:wrap;}
+  .chip{
+    font-family:'Space Mono',monospace; font-size:10.5px; color:var(--muted);
+    background:transparent; border:1px solid var(--border); padding:6px 10px; border-radius:20px;
+    cursor:pointer; transition:all .15s ease; white-space:nowrap;
+  }
+  .chip:hover{color:var(--amber-bright); border-color:var(--teal-bright);}
+
+  /* ---------- Error banner ---------- */
+  #errorBanner{
+    position:absolute; top:78px; left:50%; transform:translateX(-50%);
+    background:#1c0f0c; border:1px solid var(--danger); color:#ffb4a3;
+    font-family:'Space Mono',monospace; font-size:12.5px; padding:10px 16px; border-radius:6px;
+    z-index:30; max-width:80vw; text-align:center;
+  }
+  #errorBanner.hidden{display:none;}
+
+  /* ---------- Canvas area ---------- */
+  #canvasWrap{position:relative; flex:1; overflow:hidden;}
+  #scene{display:block; width:100%; height:100%;}
+
+  #loadingOverlay{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    flex-direction:column; gap:12px; background:rgba(6,10,18,0.55); backdrop-filter:blur(2px);
+    z-index:15; transition:opacity .25s ease;
+  }
+  #loadingOverlay.hidden{opacity:0; pointer-events:none;}
+  .spinner{
+    width:34px; height:34px; border-radius:50%;
+    border:2px solid #1b2a3d; border-top-color:var(--amber);
+    animation:spin 0.8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+  #loadingOverlay span{font-family:'Space Mono',monospace; font-size:11px; letter-spacing:0.12em; color:var(--muted); text-transform:uppercase;}
+
+  /* ---------- Stats panel ---------- */
+  #statsPanel{
+    position:absolute; left:18px; bottom:18px; z-index:10;
+    background:var(--panel); border:1px solid var(--border); border-radius:10px;
+    padding:14px 18px; backdrop-filter:blur(6px);
+    display:grid; grid-template-columns:repeat(2,minmax(110px,1fr)); gap:14px 26px;
+    max-width:360px;
+  }
+  #statsPanel .stat .num{font-family:'Space Mono',monospace; font-size:20px; font-weight:700; color:var(--amber-bright); line-height:1.1;}
+  #statsPanel .stat .lbl{font-family:'Space Mono',monospace; font-size:9px; letter-spacing:0.1em; color:var(--muted); text-transform:uppercase; margin-top:3px;}
+  #statsPanel .stat .sub{font-family:'Inter',sans-serif; font-size:11px; color:var(--muted-dim); margin-top:2px;}
+  #statsHandle{font-family:'Space Mono',monospace; font-size:9px; letter-spacing:0.1em; color:var(--muted-dim); grid-column:1/-1; margin-bottom:-4px; text-transform:uppercase;}
+
+  /* ---------- Legend ---------- */
+  #legend{
+    position:absolute; right:18px; bottom:18px; z-index:10;
+    display:flex; align-items:center; gap:8px;
+    background:var(--panel); border:1px solid var(--border); border-radius:10px;
+    padding:9px 14px; backdrop-filter:blur(6px);
+    font-family:'Space Mono',monospace; font-size:10px; color:var(--muted);
+  }
+  #legend .sw{width:12px; height:12px; border-radius:2px;}
+
+  /* ---------- Tooltip ---------- */
+  #tooltip{
+    position:absolute; pointer-events:none; z-index:25;
+    background:#0b1119ee; border:1px solid var(--border); border-radius:6px;
+    padding:7px 10px; font-family:'Space Mono',monospace; font-size:11px; color:var(--text);
+    transform:translate(-50%,-120%); white-space:nowrap;
+  }
+  #tooltip .cnt{color:var(--amber-bright); font-weight:700;}
+  #tooltip.hidden{display:none;}
+
+  #credit{
+    position:absolute; top:78px; right:20px; z-index:5;
+    font-family:'Space Mono',monospace; font-size:9.5px; color:var(--muted-dim);
+    letter-spacing:0.04em;
+  }
+
+  @media (max-width:720px){
+    #statsPanel{grid-template-columns:repeat(2,1fr); max-width:none; right:12px; left:12px; bottom:12px;}
+    #legend{display:none;}
+    .field input, .field select{min-width:110px;}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header id="topbar">
+    <div class="brand">
+      <span class="eyebrow">3D Contribution Harbor</span>
+      <span class="title">SKYLINE</span>
+    </div>
+
+    <div class="controls">
+      <div class="field">
+        <label for="username">GitHub username</label>
+        <input id="username" type="text" placeholder="e.g. torvalds" value="torvalds" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="year">Year</label>
+        <select id="year"></select>
+      </div>
+      <button id="renderBtn">Render Skyline</button>
+      <div class="chips" id="chips">
+        <button class="chip" data-user="torvalds">torvalds</button>
+        <button class="chip" data-user="gaearon">gaearon</button>
+        <button class="chip" data-user="sindresorhus">sindresorhus</button>
+        <button class="chip" data-user="addyosmani">addyosmani</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="errorBanner" class="hidden"></div>
+
+  <div id="canvasWrap">
+    <canvas id="scene"></canvas>
+    <div id="tooltip" class="hidden"></div>
+    <div id="credit">data · github-contributions-api.jogruber.de</div>
+
+    <div id="statsPanel">
+      <div id="statsHandle">— loading —</div>
+    </div>
+
+    <div id="legend">
+      <span>less</span>
+      <span class="sw" style="background:#122229"></span>
+      <span class="sw" style="background:#1c6e73"></span>
+      <span class="sw" style="background:#2fa39c"></span>
+      <span class="sw" style="background:#e8a33d"></span>
+      <span class="sw" style="background:#ffd27a"></span>
+      <span>more</span>
+    </div>
+
+    <div id="loadingOverlay">
+      <div class="spinner"></div>
+      <span>Charting the grid</span>
+    </div>
+  </div>
+
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+/* ================= DOM ================= */
+const els = {
+  username: document.getElementById('username'),
+  year: document.getElementById('year'),
+  renderBtn: document.getElementById('renderBtn'),
+  chips: document.getElementById('chips'),
+  errorBanner: document.getElementById('errorBanner'),
+  loadingOverlay: document.getElementById('loadingOverlay'),
+  loadingText: document.querySelector('#loadingOverlay span'),
+  statsPanel: document.getElementById('statsPanel'),
+  tooltip: document.getElementById('tooltip'),
+  canvasWrap: document.getElementById('canvasWrap'),
+  canvas: document.getElementById('scene'),
+};
+
+/* populate year select */
+const NOW = new Date();
+const CURRENT_YEAR = NOW.getUTCFullYear();
+for (let y = CURRENT_YEAR; y >= 2011; y--) {
+  const opt = document.createElement('option');
+  opt.value = y; opt.textContent = y;
+  els.year.appendChild(opt);
+}
+els.year.value = (CURRENT_YEAR - 1); // default: last full year
+
+els.chips.addEventListener('click', (e) => {
+  const btn = e.target.closest('.chip');
+  if (!btn) return;
+  els.username.value = btn.dataset.user;
+  requestRender();
+});
+els.renderBtn.addEventListener('click', requestRender);
+els.username.addEventListener('keydown', (e) => { if (e.key === 'Enter') requestRender(); });
+
+/* ================= THREE SETUP ================= */
+const COLOR_STOPS = [
+  new THREE.Color('#122229'),
+  new THREE.Color('#1c6e73'),
+  new THREE.Color('#2fa39c'),
+  new THREE.Color('#e8a33d'),
+  new THREE.Color('#ffd27a'),
+];
+const PAD_COLOR = new THREE.Color('#0a0f16');
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x060a12);
+scene.fog = new THREE.FogExp2(0x060a12, 0.028);
+
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
+camera.position.set(2, 15, 26);
+
+const renderer = new THREE.WebGLRenderer({ canvas: els.canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.minDistance = 9;
+controls.maxDistance = 46;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.target.set(0, 1, 0);
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.35;
+controls.addEventListener('start', () => { controls.autoRotate = false; });
+
+/* lighting — cool moonlight + warm rim to sell the "harbor at dusk" mood */
+scene.add(new THREE.AmbientLight(0x1c2b3a, 1.1));
+const moon = new THREE.DirectionalLight(0x9fb8d9, 1.4);
+moon.position.set(-14, 20, 8);
+scene.add(moon);
+const rim = new THREE.DirectionalLight(0xe8a33d, 0.45);
+rim.position.set(12, 6, -14);
+scene.add(rim);
+
+/* water plane */
+const waterGeo = new THREE.PlaneGeometry(220, 220);
+const waterMat = new THREE.MeshStandardMaterial({ color: 0x081018, roughness: 0.35, metalness: 0.15 });
+const water = new THREE.Mesh(waterGeo, waterMat);
+water.rotation.x = -Math.PI / 2;
+water.position.y = -0.02;
+scene.add(water);
+
+/* groups rebuilt per render */
+let cityGroup = new THREE.Group();
+let reflectionGroup = new THREE.Group();
+let labelGroup = new THREE.Group();
+scene.add(cityGroup, reflectionGroup, labelGroup);
+
+/* post-processing — bloom tuned so only bright "lit windows" glow */
+let composer, bloomPass;
+function setupComposer(w, h) {
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.4, 0.18);
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+}
+
+function resize() {
+  const w = els.canvasWrap.clientWidth;
+  const h = els.canvasWrap.clientHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  if (composer) composer.setSize(w, h);
+}
+window.addEventListener('resize', resize);
+
+/* ================= LABEL SPRITES ================= */
+function makeLabelSprite(text, worldHeight = 0.42, color = '#6b7a8f') {
+  const fontSize = 64;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.font = `700 ${fontSize}px "Space Mono", monospace`;
+  const metrics = ctx.measureText(text);
+  canvas.width = Math.ceil(metrics.width) + 24;
+  canvas.height = Math.ceil(fontSize * 1.5);
+  ctx.font = `700 ${fontSize}px "Space Mono", monospace`;
+  ctx.fillStyle = color;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 12, canvas.height / 2);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  const sprite = new THREE.Sprite(mat);
+  const aspect = canvas.width / canvas.height;
+  sprite.scale.set(worldHeight * aspect, worldHeight, 1);
+  return sprite;
+}
+
+/* ================= DATA HELPERS ================= */
+const API = (user, year) => `https://github-contributions-api.jogruber.de/v4/${encodeURIComponent(user)}?y=${year}`;
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const WEEKDAY_LABELS = { 1: 'Mon', 3: 'Wed', 5: 'Fri' };
+
+function dateStr(d) { return d.toISOString().slice(0, 10); }
+
+function buildGrid(contributions, year) {
+  const map = new Map(contributions.map(c => [c.date, c]));
+  const jan1 = new Date(Date.UTC(year, 0, 1));
+  const dow = jan1.getUTCDay();
+  const gridStart = new Date(Date.UTC(year, 0, 1 - dow));
+  const cells = [];
+  for (let i = 0; i < 371; i++) {
+    const d = new Date(gridStart.getTime() + i * 86400000);
+    const ds = dateStr(d);
+    const entry = map.get(ds);
+    cells.push({
+      date: ds,
+      count: entry ? entry.count : 0,
+      level: entry ? entry.level : 0,
+      inYear: d.getUTCFullYear() === year,
+      week: Math.floor(i / 7),
+      weekday: i % 7,
+      dateObj: d,
+    });
+  }
+  return cells;
+}
+
+function computeStats(cells, year, apiTotal) {
+  const yearCells = cells.filter(c => c.inYear);
+  const total = typeof apiTotal === 'number' ? apiTotal : yearCells.reduce((s, c) => s + c.count, 0);
+  const activeDays = yearCells.filter(c => c.count > 0).length;
+  let best = { count: -1, date: null };
+  let longest = 0, run = 0;
+  for (const c of yearCells) {
+    if (c.count > best.count) best = { count: c.count, date: c.date };
+    if (c.count > 0) { run++; longest = Math.max(longest, run); } else { run = 0; }
+  }
+  return { total, activeDays, best, longest };
+}
+
+/* ================= SCENE BUILD ================= */
+const CELL = 1.0;
+const NUM_WEEKS = 53;
+const xPos = (week) => week * CELL - (NUM_WEEKS * CELL) / 2;
+const zPos = (weekday) => weekday * CELL - 3 * CELL;
+
+function heightFor(count) {
+  if (count <= 0) return 0.06;
+  return Math.min(0.35 + Math.sqrt(count) * 0.55, 7.2);
+}
+
+let growTargets = null; // {mesh, reflMesh, targets:[{i,h,x,z,color}], startTime}
+const tmpMatrix = new THREE.Matrix4();
+const tmpColor = new THREE.Color();
+
+function clearGroup(g) {
+  g.traverse(obj => {
+    if (obj.geometry) obj.geometry.dispose?.();
+    if (obj.material) obj.material.dispose?.();
+  });
+  g.clear();
+}
+
+function buildScene(cells, year) {
+  clearGroup(cityGroup);
+  clearGroup(reflectionGroup);
+  clearGroup(labelGroup);
+
+  const boxGeo = new THREE.BoxGeometry(0.78, 1, 0.78);
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.12 });
+  const reflMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.16, depthWrite: false });
+
+  const count = cells.length;
+  const mesh = new THREE.InstancedMesh(boxGeo, mat, count);
+  const reflMesh = new THREE.InstancedMesh(boxGeo, reflMat, count);
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+  reflMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+
+  const targets = [];
+  for (let i = 0; i < count; i++) {
+    const c = cells[i];
+    const targetH = c.inYear ? heightFor(c.count) : 0.05;
+    const x = xPos(c.week);
+    const z = zPos(c.weekday);
+    const col = c.inYear ? COLOR_STOPS[Math.min(c.level, 4)] : PAD_COLOR;
+    targets.push({ i, x, z, h: targetH, col });
+    mesh.setColorAt(i, col);
+    reflMesh.setColorAt(i, col);
+    // start collapsed
+    tmpMatrix.compose(
+      new THREE.Vector3(x, 0.001, z),
+      new THREE.Quaternion(),
+      new THREE.Vector3(1, 0.001, 1)
+    );
+    mesh.setMatrixAt(i, tmpMatrix);
+    reflMesh.setMatrixAt(i, tmpMatrix);
+  }
+  mesh.instanceColor.needsUpdate = true;
+  reflMesh.instanceColor.needsUpdate = true;
+  mesh.instanceMatrix.needsUpdate = true;
+  reflMesh.instanceMatrix.needsUpdate = true;
+
+  cityGroup.add(mesh);
+  reflectionGroup.add(reflMesh);
+  reflectionGroup.scale.set(1, -1, 1);
+  reflectionGroup.position.y = -0.02;
+
+  /* month labels */
+  let prevMonth = -1;
+  for (let w = 0; w < NUM_WEEKS; w++) {
+    const cell = cells[w * 7];
+    if (!cell) continue;
+    const m = cell.dateObj.getUTCMonth();
+    if (m !== prevMonth) {
+      const label = makeLabelSprite(MONTHS[m], 0.42, '#7d8ea3');
+      label.position.set(xPos(w), 0.35, zPos(0) - 1.1);
+      labelGroup.add(label);
+      prevMonth = m;
+    }
+  }
+  /* weekday labels */
+  for (const [wd, text] of Object.entries(WEEKDAY_LABELS)) {
+    const label = makeLabelSprite(text, 0.38, '#5c6c80');
+    label.position.set(xPos(0) - 1.6, 0.35, zPos(Number(wd)));
+    labelGroup.add(label);
+  }
+
+  growTargets = { mesh, reflMesh, targets, start: performance.now(), duration: 1100 };
+
+  // raycast lookup data
+  raycastCells = cells;
+  raycastMesh = mesh;
+}
+
+/* ================= GROW ANIMATION ================= */
+function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+
+function updateGrow(now) {
+  if (!growTargets) return;
+  const { mesh, reflMesh, targets, start, duration } = growTargets;
+  const t = Math.min((now - start) / duration, 1);
+  const e = easeOutCubic(t);
+  for (const tg of targets) {
+    // stagger by radial-ish index for a subtle wave
+    const delay = Math.min((tg.i / targets.length) * 0.35, 0.35);
+    let local = (t - delay) / (1 - delay);
+    local = Math.max(0, Math.min(local, 1));
+    const eh = easeOutCubic(local);
+    const h = Math.max(tg.h * eh, 0.03);
+    tmpMatrix.compose(
+      new THREE.Vector3(tg.x, h / 2, tg.z),
+      new THREE.Quaternion(),
+      new THREE.Vector3(1, h, 1)
+    );
+    mesh.setMatrixAt(tg.i, tmpMatrix);
+    reflMesh.setMatrixAt(tg.i, tmpMatrix);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  reflMesh.instanceMatrix.needsUpdate = true;
+  if (t >= 1) growTargets = null;
+}
+
+/* ================= RAYCAST TOOLTIP ================= */
+let raycastCells = null, raycastMesh = null;
+const raycaster = new THREE.Raycaster();
+const mouseNDC = new THREE.Vector2();
+
+els.canvas.addEventListener('mousemove', (e) => {
+  const rect = els.canvasWrap.getBoundingClientRect();
+  mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  mouseNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+  if (!raycastMesh || growTargets) { els.tooltip.classList.add('hidden'); return; }
+  raycaster.setFromCamera(mouseNDC, camera);
+  const hit = raycaster.intersectObject(raycastMesh)[0];
+  if (hit && hit.instanceId !== undefined) {
+    const cell = raycastCells[hit.instanceId];
+    els.tooltip.classList.remove('hidden');
+    els.tooltip.style.left = `${e.clientX - rect.left}px`;
+    els.tooltip.style.top = `${e.clientY - rect.top}px`;
+    els.tooltip.innerHTML = `${cell.date} — <span class="cnt">${cell.count}</span> contribution${cell.count === 1 ? '' : 's'}`;
+  } else {
+    els.tooltip.classList.add('hidden');
+  }
+});
+els.canvas.addEventListener('mouseleave', () => els.tooltip.classList.add('hidden'));
+
+/* ================= STATS PANEL ================= */
+function renderStats(stats, user, year) {
+  els.statsPanel.innerHTML = `
+    <div id="statsHandle">@${user} · ${year}</div>
+    <div class="stat">
+      <div class="num">${stats.total.toLocaleString()}</div>
+      <div class="lbl">Contributions</div>
+    </div>
+    <div class="stat">
+      <div class="num">${stats.activeDays}</div>
+      <div class="lbl">Active days</div>
+    </div>
+    <div class="stat">
+      <div class="num">${stats.longest}</div>
+      <div class="lbl">Longest streak</div>
+      <div class="sub">consecutive days</div>
+    </div>
+    <div class="stat">
+      <div class="num">${stats.best.count >= 0 ? stats.best.count : '—'}</div>
+      <div class="lbl">Best day</div>
+      <div class="sub">${stats.best.date || ''}</div>
+    </div>
+  `;
+}
+
+/* ================= FETCH / ORCHESTRATION ================= */
+let requestToken = 0;
+
+async function requestRender() {
+  const user = els.username.value.trim();
+  const year = parseInt(els.year.value, 10);
+  if (!user) { showError('Enter a GitHub username to render its skyline.'); return; }
+
+  const token = ++requestToken;
+  hideError();
+  setLoading(true, `Fetching @${user}’s ${year}`);
+  els.renderBtn.disabled = true;
+
+  try {
+    const res = await fetch(API(user, year));
+    const json = await res.json();
+    if (token !== requestToken) return;
+
+    if (!res.ok || json.error) {
+      throw new Error(json.error || `No contribution data found for "${user}".`);
+    }
+    if (!Array.isArray(json.contributions) || json.contributions.length === 0) {
+      throw new Error(`"${user}" has no recorded contributions in ${year}.`);
+    }
+
+    setLoading(true, 'Laying the grid');
+    const cells = buildGrid(json.contributions, year);
+    const apiTotal = json.total ? json.total[String(year)] : undefined;
+    const stats = computeStats(cells, year, apiTotal);
+
+    buildScene(cells, year);
+    renderStats(stats, user, year);
+    controls.autoRotate = true;
+
+    setLoading(false);
+  } catch (err) {
+    if (token !== requestToken) return;
+    setLoading(false);
+    showError(err.message || 'Could not load that user’s contributions. Check the username and try again.');
+  } finally {
+    if (token === requestToken) els.renderBtn.disabled = false;
+  }
+}
+
+function showError(msg) {
+  els.errorBanner.textContent = msg;
+  els.errorBanner.classList.remove('hidden');
+}
+function hideError() { els.errorBanner.classList.add('hidden'); }
+function setLoading(isLoading, text) {
+  if (text) els.loadingText.textContent = text;
+  els.loadingOverlay.classList.toggle('hidden', !isLoading);
+}
+
+/* ================= MAIN LOOP ================= */
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  updateGrow(performance.now());
+  composer.render();
+}
+
+/* ================= INIT ================= */
+resize();
+setupComposer(els.canvasWrap.clientWidth, els.canvasWrap.clientHeight);
+animate();
+requestRender();
+</script>
+</body>
+</html>
